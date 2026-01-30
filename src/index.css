@@ -1,0 +1,10 @@
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, sans-serif; }
+#root { min-height: 100vh; }
+.page { padding: 8px 0; }
+.panel { margin-bottom: 24px; padding: 12px; border: 1px solid #ddd; border-radius: 8px; }
+.panel h2 { margin-top: 0; }
+button.active { font-weight: bold; }
+.done { text-decoration: line-through; color: #666; }
+ul { padding-left: 20px; }
+li { margin: 4px 0; }
