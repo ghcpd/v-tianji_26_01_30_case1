@@ -1,0 +1,84 @@
+User: Prompt
+
+You are a maintainer of an open-source frontend application that has recently started attracting more contributors.
+
+The project is functional but still evolving. While features are being added steadily, several architectural and design decisions have not yet been standardized, and contributors have begun raising questions about consistency, scalability, and long-term direction.
+
+You are preparing to open community discussions to align contributors before making any final decisions.
+
+Discussion Topics
+Topic 1: State Management Triplication and Source of Truth
+The codebase uses three distinct state management approaches in parallel: component-local state with useState and useEffect for posts and comments in Dashboard and for the single post in PostDetail; React Context (UserContext) for the current user and its loading/error state; and a module-level mutable store (tasksStore) with a custom subscribe pattern for tasks. UserPanel further mixes two of these patterns by consuming UserContext for the “load user 1” flow while maintaining its own local state (usersList, listError) for the “load all users” flow, which bypasses the Context entirely.
+
+This architecture creates multiple sources of truth and no shared contract for how global vs. local state is chosen. Tasks are the only feature using a store with subscriptions; posts and comments are fully local to Dashboard and never shared with PostDetail or other components. User data exists both in Context (single user) and in ad-hoc local state (user list) within the same component, so there is no single place that “owns” user-related state. Contributors adding a new feature have no clear guideline on whether to use local state, Context, or a store, and refactoring one area (e.g., moving posts into a Context or store) would not align with how the rest of the app is structured.
+
+Some contributors argue that this flexibility is intentional: local state fits component-scoped data (posts and comments for one screen), Context fits a small amount of shared identity (current user), and a lightweight store fits frequently updated UI state (tasks) without prop drilling. They point out that not every feature needs the same solution and that over-centralizing state can hurt performance and simplicity. Others are concerned that the triplication makes the app harder to reason about, increases the risk of inconsistent patterns as the codebase grows, and complicates testing and debugging because data flow differs by feature. There is also debate about whether the codebase should standardize on one primary approach (e.g., Context for all shared state, or a single store) and relegate the others to rare exceptions, or whether documenting “when to use which” is sufficient.
+
+Topic 2: API Layer Conventions and Return Shape Inconsistency
+API access is implemented with inconsistent naming, return shapes, and error handling across modules. The posts module uses async/await, returns Promise<{ data: Post[] }> for the list and Promise<Post> for a single post, and throws Error with a message. The users module uses promise chains: fetchUser returns Promise<User[]> and normalizes the response to an array, while loadUsers returns the raw Promise<Response> so callers must call .then(res => res.json()) themselves; errors are thrown as a plain object { message, code } instead of an Error instance. The comments module exposes a namespace object commentsApi.byPostId(postId) and returns Promise<Comment[]> directly, rejecting with Promise.reject(new Error(String(r.status))). Base URL is also named differently (BASE, BASE, API_ROOT) across files.
+
+This inconsistency forces each consumer to handle responses and errors differently. Dashboard uses getPosts().then(result => setPosts(result.data)) for the wrapped shape but commentsApi.byPostId(id).then(setComments) for the raw array; UserPanel uses loadUsers().then(res => res.json()).then(setUsersList) and interprets errors via err?.message ?? err?.code. There is no shared type for API errors, no common loading/error wrapper, and no single place to add retries, logging, or auth headers, which makes it harder to evolve the API layer and to onboard new contributors who must learn three different patterns.
+
+Some team members prefer the current approach because each module can choose the most convenient shape for its use case (e.g., wrapped { data } for posts to allow future metadata, raw array for comments). They argue that full standardization would require a large refactor and that small, consistent conventions per feature are good enough. Others believe that the API layer should be unified: consistent naming (e.g., all get* or all fetch*), a single return convention (either always { data } or always the raw payload), and a shared error type and handling strategy (e.g., always throw Error, or always return a Result type). There is also discussion about whether to introduce a thin client (e.g., a single api.get(path) that handles JSON and errors) or to keep feature-scoped modules but align their signatures and error handling.
+
+Topic 3: Component Boundaries and Mixed Data-Fetching Responsibilities
+Components currently blend data fetching, state management, and presentation in ways that blur responsibility boundaries. Dashboard owns posts fetching, post selection, comments fetching for the selected post, and all loading and error state for both resources; it also renders the post list, the selected post’s comments, and the loading/error UI in one component. UserPanel acts as both a consumer of UserContext (for “Load user 1”) and a direct caller of loadUsers() with its own local state (usersList, listError), so one component is responsible for two unrelated user-related flows—single user from Context and ad-hoc user list from a one-off fetch. PostDetail fetches a single post by route param and manages its own loading and error. TaskList subscribes to the external tasksStore and keeps a local snapshot in state plus a local input value, so it mixes “global” task list updates with “local” form state.
+
+This distribution makes it unclear whether a component is a pure presentational unit, a data-fetching container, or both. Dashboard is hard to test in isolation because it couples network calls, selection logic, and rendering; changing how comments are loaded (e.g., moving to a hook or Context) would require touching the same component that handles layout. UserPanel’s dual role (Context user + manual user list) suggests no clear ownership of “user” data and makes it difficult to reuse either the single-user display or the user-list display elsewhere without copying logic. There is no shared pattern for “this component only receives data via props” vs. “this component fetches and owns its data.”
+
+Some contributors argue that colocating fetching and UI in components like Dashboard and UserPanel keeps the code easy to follow: everything for “posts and comments on the dashboard” or “user panel actions” lives in one place, and splitting into many small components or hooks would add indirection without clear benefit for the current feature set. They point out that not every screen needs a strict container/presentational split and that the current structure is sufficient for a small app. Others believe that components should have clearer responsibilities: either they receive data via props and only render (and perhaps call callbacks), or they delegate fetching to a hook or Context and focus on layout and local UI state. They suggest extracting post/comment fetching into a hook or a small Context, moving “load all users” into UserContext or a dedicated hook so UserPanel only consumes one user-related API, and keeping TaskList’s store subscription but clarifying that it is the single component that “owns” the task list UI. There is also debate about whether to introduce a convention (e.g., “pages fetch, components receive”) and how much refactoring is justified for consistency and testability versus shipping new features.
+
+
+Your Task
+
+For each topic, write a maintainer-style discussion opening post that could be published in a GitHub Discussion thread.
+
+Your response should:
+
+Explain why the topic is worth discussing at this stage of the project
+
+Acknowledge multiple perspectives or trade-offs raised by contributors
+
+Highlight open questions rather than proposing final decisions
+
+Encourage input from contributors with different levels of experience
+
+Maintain a collaborative, inclusive, and non-prescriptive tone
+
+⚠️ Do not make final architectural decisions or advocate for a single “correct” solution.
+The goal is to frame productive community discussions, not to resolve them.
+
+GitHub Copilot: I'll help you craft three maintainer-style discussion opening posts for your community. Let me first examine the codebase to understand the current patterns. 
+
+Read [](file:///c%3A/Users/v-tianji/Desktop/ghcpd/v-tianji_26_01_30_case1/src/components/Dashboard.tsx)
+
+Read [](file:///c%3A/Users/v-tianji/Desktop/ghcpd/v-tianji_26_01_30_case1/src/components/UserPanel.tsx)
+
+Read [](file:///c%3A/Users/v-tianji/Desktop/ghcpd/v-tianji_26_01_30_case1/src/store/tasksStore.ts)
+
+Read [](file:///c%3A/Users/v-tianji/Desktop/ghcpd/v-tianji_26_01_30_case1/src/context/UserContext.tsx)
+
+Read [](file:///c%3A/Users/v-tianji/Desktop/ghcpd/v-tianji_26_01_30_case1/src/api/posts.ts)
+
+Read [](file:///c%3A/Users/v-tianji/Desktop/ghcpd/v-tianji_26_01_30_case1/src/api/users.ts)
+
+Read [](file:///c%3A/Users/v-tianji/Desktop/ghcpd/v-tianji_26_01_30_case1/src/api/comments.ts)
+
+Now I'll create a markdown file with the three discussion opening posts: 
+
+Created [](file:///c%3A/Users/v-tianji/Desktop/ghcpd/v-tianji_26_01_30_case1/DISCUSSION_POSTS.md)
+
+I've created three maintainer-style discussion opening posts in DISCUSSION_POSTS.md that address each architectural topic.
+
+Each post:
+
+✅ **Explains the importance** – Frames why the topic matters at this stage of growth  
+✅ **Acknowledges multiple perspectives** – Presents both sides fairly without bias  
+✅ **Highlights open questions** – Focuses on gathering input rather than proposing solutions  
+✅ **Encourages broad participation** – Explicitly welcomes contributors at all experience levels  
+✅ **Maintains collaborative tone** – Non-prescriptive, genuinely curious, and inclusive  
+✅ **Avoids advocacy** – No "correct" answers, just exploration of trade-offs
+
+The posts include concrete code examples from the codebase to ground the discussion, but frame architectural questions as genuine open problems rather than issues to "fix." Each post ends by clarifying what you're *not* looking for, which helps prevent the discussion from jumping straight to complex solutions.
+
+Made changes.
